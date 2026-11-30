@@ -43,12 +43,12 @@ import {
 } from 'ionicons/icons';
 import * as L from 'leaflet';
 
-import { environment } from '../../environments/environment';
 import { ContextService } from '../context/context.service';
 import type { Place } from '../services/api.service';
 import { ApiService } from '../services/api.service';
 import type { LocationError } from '../services/location.service';
 import { LocationService } from '../services/location.service';
+import { GOTIFY_URL } from '../services/server-url';
 import type { TrackedPosition } from '../services/tracking.service';
 import { TrackingService } from '../services/tracking.service';
 
@@ -110,7 +110,7 @@ export class HomePage {
   private readonly mapEl = viewChild.required<ElementRef<HTMLDivElement>>('map');
 
   readonly user = this.api.user;
-  readonly gotifyUrl = environment.gotifyUrl;
+  readonly gotifyUrl = GOTIFY_URL;
 
   // Estado de la UI
   readonly position = signal<TrackedPosition | null>(null);
@@ -169,7 +169,8 @@ export class HomePage {
     });
 
     // R1: al pasar de "sin conexión" a "con conexión", se envía la cola de ubicaciones.
-    let wasOffline = false;
+    // Empieza en true para que, si la app abre ya con internet, envíe lo que quedó de la sesión anterior.
+    let wasOffline = true;
     effect(() => {
       const offline = this.decision().offlineMode;
       if (wasOffline && !offline) untracked(() => this.flushQueue());

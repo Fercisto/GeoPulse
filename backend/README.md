@@ -36,6 +36,13 @@ Todos los comandos se ejecutan desde la carpeta `backend/`.
    New-NetFirewallRule -DisplayName "GeoPulse API (8000)" -Direction Inbound -Protocol TCP -LocalPort 8000 -Action Allow -RemoteAddress LocalSubnet
    ```
 
+## Pruebas
+Desde `backend/`:
+```
+php tests/unit.php   # no necesita MySQL ni Gotify
+php tests/api.php    # con la API, MySQL y Gotify encendidos; crea y borra usuarios *@geopulse.test
+```
+
 ## Endpoints
 Todas las rutas excepto `/auth/*` requieren `Authorization: Bearer <token>`.
 

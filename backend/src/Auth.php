@@ -29,19 +29,26 @@ final class Auth
             throw new HttpError(409, 'Ya existe una cuenta con ese correo.');
         }
 
-        // Si falla Gotify, no queda un usuario "a medias" en la BD.
+        // MySQL y Gotify no comparten transacción: si algo falla, se deshace en los dos lados
+        // para no dejar un usuario "a medias" en ninguno.
+        $gotifyUserId = null;
         $this->db->beginTransaction();
         try {
             $stmt = $this->db->prepare('INSERT INTO users (name, email, password_hash) VALUES (?, ?, ?)');
             $stmt->execute([$name, $email, password_hash($password, PASSWORD_DEFAULT)]);
             $userId = (int) $this->db->lastInsertId();
 
-            $appToken = $this->gotify->provisionUser($email, $password);
-            $this->db->prepare('UPDATE users SET gotify_app_token = ? WHERE id = ?')->execute([$appToken, $userId]);
+            $gotifyUser = $this->gotify->provisionUser($email, $password);
+            $gotifyUserId = $gotifyUser['userId'];
+            $this->db->prepare('UPDATE users SET gotify_app_token = ? WHERE id = ?')
+                ->execute([$gotifyUser['token'], $userId]);
 
             $this->db->commit();
         } catch (Throwable $e) {
             $this->db->rollBack();
+            if ($gotifyUserId !== null) {
+                $this->gotify->deleteUser($gotifyUserId);
+            }
             throw $e;
         }
 

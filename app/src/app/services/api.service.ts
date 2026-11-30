@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-import { environment } from '../../environments/environment';
+import { API_URL } from './server-url';
 
 export interface User {
   id: number;
@@ -76,6 +76,8 @@ export class ApiService {
     this.session = null;
     try {
       localStorage.removeItem(SESSION_KEY);
+      // La cola es de este usuario: si no se borra, se enviaría con la cuenta del siguiente.
+      localStorage.removeItem(QUEUE_KEY);
     } catch {
       /* almacenamiento no disponible */
     }
@@ -157,7 +159,7 @@ export class ApiService {
 
     let res: Response;
     try {
-      res = await fetch(environment.apiUrl + path, {
+      res = await fetch(API_URL + path, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),

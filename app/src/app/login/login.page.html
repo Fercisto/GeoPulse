@@ -62,18 +62,14 @@
         autocomplete="new-password"
         required
       ></ion-input>
-      }
-
-      @if (error(); as err) {
+      } @if (error(); as err) {
       <ion-note color="danger">{{ err }}</ion-note>
       }
 
       <ion-button expand="block" type="submit" [disabled]="loading()">
         @if (loading()) {
         <ion-spinner name="crescent"></ion-spinner>
-        } @else {
-        {{ mode() === 'register' ? 'Crear cuenta' : 'Entrar' }}
-        }
+        } @else { {{ mode() === 'register' ? 'Crear cuenta' : 'Entrar' }} }
       </ion-button>
     </form>
   </div>

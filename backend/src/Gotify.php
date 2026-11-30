@@ -18,23 +18,55 @@ final class Gotify
      * Crea el usuario en Gotify y una "Application" suya para enviarle mensajes.
      * Devuelve el token de esa Application.
      */
-    public function provisionUser(string $username, string $password): string
+    /** @return array{userId: int, token: string} */
+    public function provisionUser(string $username, string $password): array
     {
-        $admin = [$this->config['admin_user'], $this->config['admin_pass']];
+        // Auth solo llega aquí si el correo NO existe en la BD; si Gotify ya tiene un usuario con ese
+        // nombre, quedó huérfano de un registro que falló a la mitad y se puede borrar.
+        $this->deleteUserByName($username);
 
-        $this->request('POST', '/user', [
+        $user = $this->request('POST', '/user', [
             'name' => $username,
             'pass' => $password,
             'admin' => false,
-        ], basicAuth: $admin);
+        ], basicAuth: $this->admin());
 
-        // La Application se crea autenticado COMO el usuario nuevo, para que le pertenezca.
-        $app = $this->request('POST', '/application', [
-            'name' => 'GeoPulse',
-            'description' => 'Avisos de llegada a tus lugares guardados',
-        ], basicAuth: [$username, $password]);
+        try {
+            // La Application se crea autenticado COMO el usuario nuevo, para que le pertenezca.
+            $app = $this->request('POST', '/application', [
+                'name' => 'GeoPulse',
+                'description' => 'Avisos de llegada a tus lugares guardados',
+            ], basicAuth: [$username, $password]);
+        } catch (Throwable $e) {
+            $this->deleteUser((int) $user['id']); // no dejar el usuario a medias
+            throw $e;
+        }
 
-        return $app['token'];
+        return ['userId' => (int) $user['id'], 'token' => $app['token']];
+    }
+
+    /** Borra un usuario de Gotify. Se usa para deshacer un registro que falló; no lanza errores. */
+    public function deleteUser(int $id): void
+    {
+        try {
+            $this->request('DELETE', "/user/$id", basicAuth: $this->admin());
+        } catch (HttpError $e) {
+            error_log('[GeoPulse] No se pudo borrar el usuario de Gotify: ' . $e->getMessage());
+        }
+    }
+
+    private function deleteUserByName(string $username): void
+    {
+        foreach ($this->request('GET', '/user', basicAuth: $this->admin()) as $user) {
+            if ($user['name'] === $username) {
+                $this->deleteUser((int) $user['id']);
+            }
+        }
+    }
+
+    private function admin(): array
+    {
+        return [$this->config['admin_user'], $this->config['admin_pass']];
     }
 
     /** Envía una notificación usando el token de la Application del usuario. */
@@ -47,16 +79,18 @@ final class Gotify
         ], appToken: $appToken);
     }
 
-    private function request(string $method, string $path, array $body, ?array $basicAuth = null, ?string $appToken = null): array
+    private function request(string $method, string $path, ?array $body = null, ?array $basicAuth = null, ?string $appToken = null): array
     {
         $ch = curl_init(rtrim($this->config['url'], '/') . $path);
         $headers = ['Content-Type: application/json'];
         if ($appToken !== null) {
             $headers[] = "X-Gotify-Key: $appToken";
         }
+        if ($body !== null) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($body));
+        }
         curl_setopt_array($ch, [
             CURLOPT_CUSTOMREQUEST => $method,
-            CURLOPT_POSTFIELDS => json_encode($body),
             CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_CONNECTTIMEOUT => 3,

@@ -30,12 +30,13 @@ final class Location
         $lng = Http::requireFloat($body, 'lng', -180, 180);
         $accuracy = isset($body['accuracy']) && is_numeric($body['accuracy']) ? (float) $body['accuracy'] : 0.0;
 
-        $this->db->prepare('UPDATE users SET last_lat = ?, last_lng = ?, last_seen_at = NOW() WHERE id = ?')
-            ->execute([$lat, $lng, $userId]);
-
+        // Una lectura imprecisa no cuenta: ni para llegadas ni como "última ubicación" (la usa el check-in).
         if ($accuracy > self::MAX_ACCURACY) {
             Http::json(['arrived' => [], 'ignored' => 'Precisión insuficiente']);
         }
+
+        $this->db->prepare('UPDATE users SET last_lat = ?, last_lng = ?, last_seen_at = NOW() WHERE id = ?')
+            ->execute([$lat, $lng, $userId]);
 
         $stmt = $this->db->prepare('SELECT id, name, lat, lng, radius, inside FROM places WHERE user_id = ?');
         $stmt->execute([$userId]);
@@ -84,7 +85,8 @@ final class Location
         $placeId = (int) Http::requireFloat(Http::body(), 'place_id', 1, PHP_INT_MAX);
 
         $stmt = $this->db->prepare(
-            'SELECT p.name, p.lat, p.lng, p.radius, u.last_lat, u.last_lng, u.last_seen_at, u.gotify_app_token
+            'SELECT p.name, p.lat, p.lng, p.radius, u.last_lat, u.last_lng, u.gotify_app_token,
+                    u.last_seen_at >= NOW() - INTERVAL 10 MINUTE AS recent
              FROM places p JOIN users u ON u.id = p.user_id
              WHERE p.id = ? AND p.user_id = ?'
         );
@@ -94,7 +96,8 @@ final class Location
             throw new HttpError(404, 'Lugar no encontrado.');
         }
 
-        $recent = $row['last_seen_at'] !== null && strtotime($row['last_seen_at']) >= time() - 600;
+        // "recent" lo calcula MySQL con su propio reloj (PHP usa UTC y MySQL la hora local).
+        $recent = (bool) $row['recent'];
         $inside = $recent && $row['last_lat'] !== null && self::distance(
             (float) $row['last_lat'],
             (float) $row['last_lng'],
