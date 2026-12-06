@@ -25,6 +25,10 @@ Todos los comandos se ejecutan desde la carpeta `backend/`.
    ```
    mysql -uroot < database/schema.sql
    ```
+   Si la base ya existía antes de la versión 3.0, aplica también la migración:
+   ```
+   mysql -uroot geopulse < database/migrations/001_place_photo.sql
+   ```
 2. Copiar `.env.example` como `.env` y completar `JWT_SECRET` (genera una con
    `php -r "echo bin2hex(random_bytes(32));"`) y `GOTIFY_ADMIN_PASS`.
 3. Levantar el servidor:
@@ -54,6 +58,9 @@ Todas las rutas excepto `/auth/*` requieren `Authorization: Bearer <token>`.
 | GET | `/places` | — | Lugares del usuario |
 | POST | `/places` | `{name, lat, lng, radius?}` | Crea un lugar (radio por defecto 50 m) |
 | DELETE | `/places/{id}` | — | Borra un lugar propio |
+| PUT | `/places/{id}` | `{name?, radius?}` | Edita un lugar propio (solo los campos enviados) |
+| PUT | `/places/{id}/photo` | `{image}` (base64) | Sube o reemplaza la foto: JPEG, PNG o WebP, máximo 4 MB (415 si no es imagen, 413 si es grande) |
+| DELETE | `/places/{id}/photo` | — | Quita la foto y borra el archivo |
 | POST | `/location` | `{lat, lng, accuracy?}` | Reporta la ubicación; si entras al radio de un lugar, envía la notificación |
 | GET | `/arrivals` | — | Últimas 50 llegadas |
 | POST | `/checkin` | `{place_id}` | Check-in (regla R2): solo si tu última ubicación, de los últimos 10 min, está dentro del lugar; avisa por Gotify |

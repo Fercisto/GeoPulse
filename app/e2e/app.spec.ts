@@ -7,7 +7,8 @@ import { expect, test } from '@playwright/test';
  */
 
 const SESSION = { token: 'tok-e2e', user: { id: 1, name: 'Ana', email: 'ana@geopulse.test' } };
-const PLACES = [{ id: 1, name: 'Universidad', lat: 24.0277, lng: -104.6532, radius: 50 }];
+const PLACES = [{ id: 1, name: 'Universidad', lat: 24.0277, lng: -104.6532, radius: 50, photo_url: null }];
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 test.use({
   geolocation: { latitude: 24.0278, longitude: -104.6532, accuracy: 10 }, // ~11 m de "Universidad"
@@ -28,6 +29,16 @@ async function mockApi(page: Page): Promise<string[]> {
       return password === 'Prueba1234' ? json(SESSION) : json({ error: 'Correo o contraseña incorrectos.' }, 401);
     }
     if (url.pathname === '/places') return json(PLACES);
+    if (url.pathname === '/places/1' && route.request().method() === 'PUT') {
+      return json({ ...PLACES[0], ...route.request().postDataJSON() });
+    }
+    if (url.pathname === '/places/1/photo') {
+      const { image } = route.request().postDataJSON();
+      return image.length > 50 ? json({ ...PLACES[0], photo_url: '/uploads/foto.png' }) : json({ error: 'vacía' }, 422);
+    }
+    if (url.pathname === '/uploads/foto.png') {
+      return route.fulfill({ status: 200, contentType: 'image/png', body: Buffer.from(PNG_1PX, 'base64') });
+    }
     if (url.pathname === '/location') return json({ arrived: [] });
     if (url.pathname === '/checkin') return json({ ok: true, place: 'Universidad' });
     return json({ error: 'no simulado' }, 404);
@@ -142,4 +153,59 @@ test('pantalla de reglas: simular batería baja activa R3', async ({ page }) => 
   await expect(page.getByText('Modo simulación')).toBeVisible();
   await expect(page.locator('ion-item', { hasText: 'R3. Ahorro de batería' })).toContainText('Activa');
   await expect(page.locator('li', { hasText: 'Lectura de ubicación' })).toContainText('cada 50 m');
+});
+
+/** Abre las opciones (deslizar) del primer lugar de la lista. */
+async function openPlaceOptions(page: Page): Promise<void> {
+  await expect(page.getByRole('heading', { name: 'Universidad' })).toBeVisible();
+  await page
+    .locator('ion-item-sliding')
+    .first()
+    .evaluate((el) => (el as unknown as { open(side: string): Promise<void> }).open('end'));
+}
+
+test('editar un lugar cambia su nombre y radio (Update del CRUD)', async ({ page }) => {
+  const calls = await mockApi(page);
+  await login(page);
+  await openPlaceOptions(page);
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+
+  const dialog = page.locator('ion-alert');
+  await dialog.locator('input').nth(0).fill('Facultad');
+  await dialog.locator('input').nth(1).fill('80');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Facultad' })).toBeVisible();
+  await expect(page.getByText('radio 80 m')).toBeVisible();
+  expect(calls).toContain('PUT /places/1');
+});
+
+test('editar con un radio fuera de rango no envía nada y avisa', async ({ page }) => {
+  const calls = await mockApi(page);
+  await login(page);
+  await openPlaceOptions(page);
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+
+  const dialog = page.locator('ion-alert');
+  await dialog.locator('input').nth(1).fill('5');
+  await dialog.getByRole('button', { name: 'Guardar' }).click();
+
+  await expect(page.getByText('radio entero entre 20 y 1000 m')).toBeVisible();
+  expect(calls).not.toContain('PUT /places/1');
+});
+
+test('foto del lugar desde la galería: se sube y se muestra la miniatura (multimedia)', async ({ page }) => {
+  const calls = await mockApi(page);
+  await login(page);
+  await openPlaceOptions(page);
+  await page.getByRole('button', { name: 'Foto', exact: true }).click();
+
+  // En el navegador, "Elegir de la galería" abre el selector de archivos.
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Elegir de la galería' }).click();
+  await (await chooser).setFiles({ name: 'foto.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') });
+
+  await expect(page.getByText('Foto guardada')).toBeVisible();
+  await expect(page.locator('ion-thumbnail img')).toHaveAttribute('src', /\/uploads\/foto\.png$/);
+  expect(calls).toContain('PUT /places/1/photo');
 });

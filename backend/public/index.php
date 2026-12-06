@@ -2,6 +2,14 @@
 
 declare(strict_types=1);
 
+// Servidor de desarrollo (php -S): las fotos de /uploads se sirven como archivos estáticos.
+if (PHP_SAPI === 'cli-server') {
+    $file = __DIR__ . parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    if (str_starts_with($file, __DIR__ . '/uploads/') && is_file($file)) {
+        return false;
+    }
+}
+
 require __DIR__ . '/../src/Env.php';
 require __DIR__ . '/../src/Config.php';
 require __DIR__ . '/../src/Http.php';
@@ -26,7 +34,7 @@ try {
     $db = Database::connect($config['db']);
     $gotify = new Gotify($config['gotify']);
     $auth = new Auth($db, $config, $gotify);
-    $places = new Places($db, $auth);
+    $places = new Places($db, $auth, __DIR__ . '/uploads');
     $location = new Location($db, $auth, $gotify);
 
     $method = $_SERVER['REQUEST_METHOD'];
@@ -39,7 +47,10 @@ try {
         $method === 'GET' && $path === '/me' => $auth->me(),
         $method === 'GET' && $path === '/places' => $places->list(),
         $method === 'POST' && $path === '/places' => $places->create(),
+        $method === 'PUT' && (bool) preg_match('#^/places/(\d+)$#', $path, $m) => $places->update((int) $m[1]),
         $method === 'DELETE' && (bool) preg_match('#^/places/(\d+)$#', $path, $m) => $places->delete((int) $m[1]),
+        $method === 'PUT' && (bool) preg_match('#^/places/(\d+)/photo$#', $path, $m) => $places->uploadPhoto((int) $m[1]),
+        $method === 'DELETE' && (bool) preg_match('#^/places/(\d+)/photo$#', $path, $m) => $places->deletePhoto((int) $m[1]),
         $method === 'POST' && $path === '/location' => $location->report(),
         $method === 'GET' && $path === '/arrivals' => $location->arrivals(),
         $method === 'POST' && $path === '/checkin' => $location->checkIn(),

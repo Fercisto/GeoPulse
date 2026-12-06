@@ -78,6 +78,34 @@ describe('ApiService', () => {
     await expect(api.deletePlace(5)).resolves.toBeUndefined();
   });
 
+  it('editar un lugar manda PUT solo con los campos cambiados', async () => {
+    await login();
+    fetchMock.mockResolvedValueOnce(response(200, { id: 3, name: 'Casa', lat: 0, lng: 0, radius: 80 }));
+    const place = await api.updatePlace(3, { radius: 80 });
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toMatch(/\/places\/3$/);
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ radius: 80 });
+    expect(place.radius).toBe(80);
+  });
+
+  it('subir una foto manda la imagen en base64 a /places/{id}/photo', async () => {
+    await login();
+    fetchMock.mockResolvedValueOnce(response(200, { id: 3, photo_url: '/uploads/abc.jpg' }));
+    await api.uploadPlacePhoto(3, 'data:image/jpeg;base64,AAAA');
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toMatch(/\/places\/3\/photo$/);
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body)).toEqual({ image: 'data:image/jpeg;base64,AAAA' });
+  });
+
+  it('photoSrc arma la URL completa de la foto, o null si no hay', () => {
+    const base = { id: 1, name: 'X', lat: 0, lng: 0, radius: 50 };
+    expect(api.photoSrc({ ...base, photo_url: '/uploads/abc.jpg' })).toMatch(/^https?:\/\/.+:8000\/uploads\/abc\.jpg$/);
+    expect(api.photoSrc({ ...base, photo_url: null })).toBeNull();
+    expect(api.photoSrc(base)).toBeNull();
+  });
+
   describe('cola sin conexión (regla R1)', () => {
     it('guarda como máximo las últimas 50 ubicaciones', () => {
       for (let i = 0; i < 60; i++) api.queueLocation(i, 0, 5);

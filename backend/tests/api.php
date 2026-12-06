@@ -248,6 +248,99 @@ test('si quedó un usuario huérfano en Gotify, el registro se puede completar',
     assertTrue(gotifyMessages($email) === [], 'El usuario de Gotify debe usar la contraseña nueva');
 });
 
+section('Editar lugar (Update del CRUD)');
+
+test('editar nombre y radio devuelve el lugar actualizado', function () use ($api, $a, &$placeId) {
+    [$s, $body] = http('PUT', "$api/places/$placeId", ['name' => 'Facultad', 'radius' => 80], $a['token']);
+    assertSame(200, $s);
+    assertSame('Facultad', $body['name']);
+    assertSame(80, $body['radius']);
+});
+
+test('editar solo un campo conserva los demás', function () use ($api, $a, &$placeId) {
+    [, $body] = http('PUT', "$api/places/$placeId", ['name' => 'Universidad'], $a['token']);
+    assertSame(['Universidad', 80], [$body['name'], $body['radius']]);
+});
+
+test('editar sin campos o con radio fuera de rango devuelve 422', function () use ($api, $a, &$placeId) {
+    assertSame(422, http('PUT', "$api/places/$placeId", [], $a['token'])[0]);
+    assertSame(422, http('PUT', "$api/places/$placeId", ['radius' => 5], $a['token'])[0]);
+    assertSame(422, http('PUT', "$api/places/$placeId", ['name' => ''], $a['token'])[0]);
+});
+
+test('otro usuario no puede editar un lugar ajeno (404)', function () use ($api, $b, &$placeId) {
+    assertSame(404, http('PUT', "$api/places/$placeId", ['name' => 'Mío'], $b['token'])[0]);
+});
+
+section('Foto del lugar (multimedia)');
+
+// PNG válido de 1x1 píxel
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+$photoUrl = null;
+
+test('subir una foto válida guarda el archivo y devuelve su URL', function () use ($api, $a, &$placeId, &$photoUrl) {
+    [$s, $body] = http('PUT', "$api/places/$placeId/photo", ['image' => 'data:image/png;base64,' . PNG_1PX], $a['token']);
+    assertSame(200, $s, json_encode($body));
+    assertTrue((bool) preg_match('#^/uploads/[0-9a-f]{32}\.png$#', (string) $body['photo_url']), 'URL: ' . $body['photo_url']);
+    $photoUrl = $body['photo_url'];
+});
+
+test('la foto se puede descargar como imagen PNG', function () use ($api, &$photoUrl) {
+    $ch = curl_init($api . $photoUrl);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true]);
+    $bytes = curl_exec($ch);
+    assertSame(200, curl_getinfo($ch, CURLINFO_HTTP_CODE));
+    assertSame('image/png', getimagesizefromstring($bytes)['mime'] ?? null);
+});
+
+test('la lista de lugares incluye la URL de la foto', function () use ($api, $a, &$photoUrl) {
+    [, $list] = http('GET', "$api/places", token: $a['token']);
+    assertSame($photoUrl, $list[0]['photo_url']);
+});
+
+test('un archivo que no es imagen se rechaza (415) aunque diga ser PNG', function () use ($api, $a, &$placeId) {
+    $fake = 'data:image/png;base64,' . base64_encode('<?php echo "no soy una imagen"; ?>');
+    assertSame(415, http('PUT', "$api/places/$placeId/photo", ['image' => $fake], $a['token'])[0]);
+});
+
+test('texto que no es base64 se rechaza (422)', function () use ($api, $a, &$placeId) {
+    assertSame(422, http('PUT', "$api/places/$placeId/photo", ['image' => '%%% no base64 %%%'], $a['token'])[0]);
+});
+
+test('una foto de más de 4 MB se rechaza (413)', function () use ($api, $a, &$placeId) {
+    $big = base64_encode(str_repeat("\0", 4 * 1024 * 1024 + 1));
+    assertSame(413, http('PUT', "$api/places/$placeId/photo", ['image' => $big], $a['token'])[0]);
+});
+
+test('otro usuario no puede cambiar la foto de un lugar ajeno (404)', function () use ($api, $b, &$placeId) {
+    assertSame(404, http('PUT', "$api/places/$placeId/photo", ['image' => PNG_1PX], $b['token'])[0]);
+});
+
+test('reemplazar la foto borra el archivo anterior', function () use ($api, $a, &$placeId, &$photoUrl) {
+    $old = __DIR__ . '/../public' . $photoUrl;
+    [, $body] = http('PUT', "$api/places/$placeId/photo", ['image' => PNG_1PX], $a['token']);
+    assertTrue(!is_file($old), 'El archivo anterior sigue en disco');
+    assertTrue($body['photo_url'] !== $photoUrl, 'La URL debería cambiar');
+    $photoUrl = $body['photo_url'];
+});
+
+test('quitar la foto la deja en null y borra el archivo', function () use ($api, $a, &$placeId, &$photoUrl) {
+    [$s, $body] = http('DELETE', "$api/places/$placeId/photo", token: $a['token']);
+    assertSame(200, $s);
+    assertSame(null, $body['photo_url']);
+    assertTrue(!is_file(__DIR__ . '/../public' . $photoUrl), 'El archivo sigue en disco');
+});
+
+test('borrar un lugar con foto también borra el archivo', function () use ($api, $a) {
+    [, $place] = http('POST', "$api/places", ['name' => 'Temporal'] + UNI, $a['token']);
+    [, $withPhoto] = http('PUT', "$api/places/{$place['id']}/photo", ['image' => PNG_1PX], $a['token']);
+    $file = __DIR__ . '/../public' . $withPhoto['photo_url'];
+    assertTrue(is_file($file), 'La foto no se guardó');
+    http('DELETE', "$api/places/{$place['id']}", token: $a['token']);
+    clearstatcache(); // PHP guarda en caché el resultado de is_file() de arriba
+    assertTrue(!is_file($file), 'La foto quedó huérfana en disco');
+});
+
 section('Borrado');
 
 test('el dueño puede borrar su lugar (204)', function () use ($api, $a, &$placeId) {

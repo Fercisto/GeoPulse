@@ -54,7 +54,7 @@ export const RULES: RuleInfo[] = [
     name: 'Modo sin conexión',
     condition: 'No hay conexión a internet',
     action:
-      'Se desactivan guardar y borrar lugares; las ubicaciones se guardan en una cola local y se envían al volver la conexión',
+      'Se desactivan guardar, editar, foto y borrar lugares; las ubicaciones se guardan en una cola local y se envían al volver la conexión',
   },
   {
     id: 'R2',

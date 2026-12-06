@@ -73,3 +73,13 @@
   justify-content: space-between;
   gap: 8px;
 }
+
+// Foto dentro del globo de Leaflet (fuera del encapsulamiento del componente)
+:host ::ng-deep .popup-photo {
+  display: block;
+  width: 160px;
+  max-height: 120px;
+  object-fit: cover;
+  margin-top: 6px;
+  border-radius: 6px;
+}

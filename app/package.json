@@ -1,6 +1,6 @@
 {
   "name": "GeoPulse",
-  "version": "0.0.1",
+  "version": "3.0.0",
   "author": "Ionic Framework",
   "homepage": "https://ionicframework.com/",
   "scripts": {
@@ -29,8 +29,10 @@
     "@capacitor-community/background-geolocation": "^1.3.1",
     "@capacitor/android": "^8.6.0",
     "@capacitor/app": "8.1.2",
+    "@capacitor/camera": "^8.2.7",
     "@capacitor/core": "8.6.0",
     "@capacitor/device": "^8.0.3",
+    "@capacitor/filesystem": "^8.1.6",
     "@capacitor/geolocation": "^8.2.4",
     "@capacitor/haptics": "8.0.2",
     "@capacitor/keyboard": "8.0.6",

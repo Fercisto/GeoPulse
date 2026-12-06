@@ -38,8 +38,8 @@
   @if (decision().offlineMode) {
   <ion-card color="warning">
     <ion-card-content>
-      <strong>Sin conexión.</strong> No se pueden guardar ni borrar lugares. Tus ubicaciones se guardan en el teléfono
-      ({{ queuedCount() }} en cola) y se enviarán al volver internet.
+      <strong>Sin conexión.</strong> No se pueden guardar, editar ni borrar lugares. Tus ubicaciones se guardan en el
+      teléfono ({{ queuedCount() }} en cola) y se enviarán al volver internet.
     </ion-card-content>
   </ion-card>
   }
@@ -125,6 +125,11 @@
     @for (place of placesWithDistance(); track place.id) {
     <ion-item-sliding>
       <ion-item button (click)="focusPlace(place)">
+        @if (photoSrc(place); as src) {
+        <ion-thumbnail slot="start">
+          <img [src]="src" [alt]="'Foto de ' + place.name" />
+        </ion-thumbnail>
+        }
         <ion-label>
           <h3>{{ place.name }}</h3>
           <p>{{ place.lat | number: '1.5-5' }}, {{ place.lng | number: '1.5-5' }} · radio {{ place.radius }} m</p>
@@ -136,8 +141,25 @@
         }
       </ion-item>
       <ion-item-options side="end">
+        <!-- Texto visible junto al ícono: así el botón tiene nombre para lectores de pantalla -->
+        <ion-item-option color="primary" (click)="editPlace(place)" [disabled]="decision().offlineMode">
+          <ion-icon slot="top" name="create-outline"></ion-icon>
+          Editar
+        </ion-item-option>
+        <ion-item-option
+          color="tertiary"
+          (click)="choosePhoto(place)"
+          [disabled]="decision().offlineMode || photoBusy() === place.id"
+        >
+          @if (photoBusy() === place.id) {
+          <ion-spinner slot="top" name="crescent"></ion-spinner>
+          } @else {
+          <ion-icon slot="top" name="camera-outline"></ion-icon>
+          } Foto
+        </ion-item-option>
         <ion-item-option color="danger" (click)="deletePlace(place.id)" [disabled]="decision().offlineMode">
-          <ion-icon slot="icon-only" name="trash-outline"></ion-icon>
+          <ion-icon slot="top" name="trash-outline"></ion-icon>
+          Borrar
         </ion-item-option>
       </ion-item-options>
     </ion-item-sliding>

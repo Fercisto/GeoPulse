@@ -19,6 +19,8 @@ export interface Place {
   lat: number;
   lng: number;
   radius: number;
+  /** Ruta relativa de la foto en el servidor (ej. "/uploads/abc.jpg") o null. */
+  photo_url?: string | null;
 }
 
 export interface LocationReport {
@@ -95,6 +97,25 @@ export class ApiService {
 
   deletePlace(id: number): Promise<void> {
     return this.request<void>('DELETE', `/places/${id}`);
+  }
+
+  /** Update del CRUD: cambia el nombre y/o el radio. */
+  updatePlace(id: number, changes: { name?: string; radius?: number }): Promise<Place> {
+    return this.request<Place>('PUT', `/places/${id}`, changes);
+  }
+
+  /** Sube (o reemplaza) la foto del lugar. `image` va en base64. */
+  uploadPlacePhoto(id: number, image: string): Promise<Place> {
+    return this.request<Place>('PUT', `/places/${id}/photo`, { image });
+  }
+
+  deletePlacePhoto(id: number): Promise<Place> {
+    return this.request<Place>('DELETE', `/places/${id}/photo`);
+  }
+
+  /** URL absoluta de la foto para usarla en un <img>, o null si no tiene. */
+  photoSrc(place: Place): string | null {
+    return place.photo_url ? API_URL + place.photo_url : null;
   }
 
   // ---- Ubicación ----

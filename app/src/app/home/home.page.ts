@@ -4,6 +4,7 @@ import { Component, computed, effect, inject, NgZone, signal, untracked, viewChi
 import { Haptics } from '@capacitor/haptics';
 import type { ToggleCustomEvent } from '@ionic/angular';
 import {
+  ActionSheetController,
   AlertController,
   IonBadge,
   IonButton,
@@ -24,6 +25,7 @@ import {
   IonListHeader,
   IonNote,
   IonSpinner,
+  IonThumbnail,
   IonTitle,
   IonToggle,
   IonToolbar,
@@ -33,7 +35,10 @@ import {
 import { addIcons } from 'ionicons';
 import {
   alertCircleOutline,
+  imagesOutline,
+  cameraOutline,
   compassOutline,
+  createOutline,
   locate,
   logOutOutline,
   notificationsOutline,
@@ -48,6 +53,8 @@ import type { Place } from '../services/api.service';
 import { ApiService } from '../services/api.service';
 import type { LocationError } from '../services/location.service';
 import { LocationService } from '../services/location.service';
+import type { PhotoSource } from '../services/photo.service';
+import { PhotoService } from '../services/photo.service';
 import { GOTIFY_URL } from '../services/server-url';
 import type { TrackedPosition } from '../services/tracking.service';
 import { TrackingService } from '../services/tracking.service';
@@ -89,6 +96,7 @@ const userIcon = L.divIcon({ className: 'user-dot', iconSize: [18, 18] });
     IonBadge,
     IonToggle,
     IonSpinner,
+    IonThumbnail,
   ],
 })
 export class HomePage {
@@ -99,6 +107,8 @@ export class HomePage {
   private readonly nav = inject(NavController);
   private readonly toastCtrl = inject(ToastController);
   private readonly alertCtrl = inject(AlertController);
+  private readonly actionSheetCtrl = inject(ActionSheetController);
+  private readonly photos = inject(PhotoService);
   private readonly ctx = inject(ContextService);
 
   /** Contexto actual y decisión del motor de reglas. */
@@ -153,6 +163,9 @@ export class HomePage {
       notificationsOutline,
       compassOutline,
       optionsOutline,
+      cameraOutline,
+      createOutline,
+      imagesOutline,
     });
 
     // Variable "zona": el contexto necesita la posición y los lugares actuales.
@@ -257,6 +270,104 @@ export class HomePage {
     } catch (e) {
       this.toast((e as Error).message, 'danger');
     }
+  }
+
+  // ---- Editar lugar (Update del CRUD) ----
+
+  async editPlace(place: Place): Promise<void> {
+    const alert = await this.alertCtrl.create({
+      header: 'Editar lugar',
+      inputs: [
+        { name: 'name', type: 'text', value: place.name, placeholder: 'Nombre' },
+        { name: 'radius', type: 'number', value: place.radius, min: 20, max: 1000, placeholder: 'Radio (m)' },
+      ],
+      message: 'Radio de llegada: de 20 a 1000 m.',
+      buttons: [
+        { text: 'Cancelar', role: 'cancel' },
+        {
+          text: 'Guardar',
+          handler: (data: { name: string; radius: string }) => {
+            const name = data.name?.trim();
+            const radius = Number(data.radius);
+            if (!name || !Number.isInteger(radius) || radius < 20 || radius > 1000) {
+              this.toast('Escribe un nombre y un radio entero entre 20 y 1000 m.', 'danger');
+              return false; // deja el diálogo abierto para corregir
+            }
+            this.saveEdit(place.id, name, radius);
+            return true;
+          },
+        },
+      ],
+    });
+    await alert.present();
+  }
+
+  private async saveEdit(id: number, name: string, radius: number): Promise<void> {
+    try {
+      this.replacePlace(await this.api.updatePlace(id, { name, radius }));
+      this.toast('Lugar actualizado', 'success');
+    } catch (e) {
+      this.toast((e as Error).message, 'danger');
+    }
+  }
+
+  // ---- Foto del lugar (multimedia) ----
+
+  readonly photoBusy = signal<number | null>(null);
+
+  photoSrc(place: Place): string | null {
+    return this.api.photoSrc(place);
+  }
+
+  async choosePhoto(place: Place): Promise<void> {
+    const sheet = await this.actionSheetCtrl.create({
+      header: `Foto de "${place.name}"`,
+      buttons: [
+        { text: 'Tomar foto', icon: 'camera-outline', handler: () => this.setPhoto(place, 'camera') },
+        { text: 'Elegir de la galería', icon: 'images-outline', handler: () => this.setPhoto(place, 'gallery') },
+        ...(place.photo_url
+          ? [
+              {
+                text: 'Quitar foto',
+                role: 'destructive',
+                icon: 'trash-outline',
+                handler: () => this.removePhoto(place),
+              },
+            ]
+          : []),
+        { text: 'Cancelar', role: 'cancel' },
+      ],
+    });
+    await sheet.present();
+  }
+
+  private async setPhoto(place: Place, source: PhotoSource): Promise<void> {
+    try {
+      const image = await this.photos.pick(source);
+      if (!image) return; // el usuario canceló
+      this.photoBusy.set(place.id);
+      this.replacePlace(await this.api.uploadPlacePhoto(place.id, image));
+      this.toast('Foto guardada', 'success');
+    } catch (e) {
+      this.toast((e as Error).message, 'danger');
+    } finally {
+      this.photoBusy.set(null);
+    }
+  }
+
+  private async removePhoto(place: Place): Promise<void> {
+    try {
+      this.replacePlace(await this.api.deletePlacePhoto(place.id));
+    } catch (e) {
+      this.toast((e as Error).message, 'danger');
+    }
+  }
+
+  /** Reemplaza un lugar en la lista y vuelve a dibujar su marcador (nombre, radio o foto cambiaron). */
+  private replacePlace(updated: Place): void {
+    this.places.update((list) => list.map((p) => (p.id === updated.id ? updated : p)));
+    this.placeLayers.get(updated.id)?.remove();
+    this.addPlaceMarker(updated);
   }
 
   focusPlace(place: Place): void {
@@ -421,7 +532,9 @@ export class HomePage {
 
   private addPlaceMarker(place: Place): void {
     if (!this.map) return;
-    const marker = L.marker([place.lat, place.lng]).bindPopup(`<b>${escapeHtml(place.name)}</b>`);
+    const src = this.api.photoSrc(place);
+    const photo = src ? `<br><img class="popup-photo" src="${escapeHtml(src)}" alt="">` : '';
+    const marker = L.marker([place.lat, place.lng]).bindPopup(`<b>${escapeHtml(place.name)}</b>${photo}`);
     // Círculo verde = radio en el que se dispara el aviso de llegada.
     const radius = L.circle([place.lat, place.lng], {
       radius: place.radius,

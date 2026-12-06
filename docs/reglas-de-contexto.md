@@ -12,7 +12,7 @@
 
 | Regla | Si | Entonces |
 |---|---|---|
-| R1. Modo sin conexión | No hay conexión a internet | Se desactivan guardar y borrar lugares; las ubicaciones se guardan en una cola local y se envían al volver la conexión |
+| R1. Modo sin conexión | No hay conexión a internet | Se desactivan guardar, editar, foto y borrar lugares; las ubicaciones se guardan en una cola local y se envían al volver la conexión |
 | R2. Check-in en zona | Estás dentro del radio de un lugar **y** hay conexión | Se habilita el botón "Hacer check-in", que envía una notificación por Gotify |
 | R3. Ahorro de batería | Batería menor a 20 % **y** no se está cargando | El seguimiento lee la ubicación cada 50 m en lugar de cada 10 m |
 

@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS places (
   lat DECIMAL(10, 7) NOT NULL,
   lng DECIMAL(10, 7) NOT NULL,
   radius SMALLINT UNSIGNED NOT NULL DEFAULT 50, -- metros
+  -- Nombre del archivo de la foto en public/uploads (NULL = sin foto)
+  photo VARCHAR(64) NULL,
   -- 1 si la última ubicación reportada estaba dentro del radio (evita avisos repetidos)
   inside TINYINT(1) NOT NULL DEFAULT 0,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

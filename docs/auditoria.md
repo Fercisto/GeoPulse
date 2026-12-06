@@ -10,42 +10,45 @@
 | Notificaciones push | Llegada a un lugar y check-in, por Gotify (un usuario de Gotify por cuenta) | `backend/src/Location.php`, `Gotify.php` |
 | Sensores | Brújula hacia un lugar (orientación absoluta, acelerómetro, giroscopio, vibración) | `app/src/app/sensors` |
 | Reglas de contexto | Zona, conexión y batería deciden el comportamiento (R1, R2, R3) | `app/src/app/context` |
+| Multimedia y CRUD | Foto de cada lugar (cámara o galería) y edición de nombre y radio | `app/src/app/services/photo.service.ts`, `backend/src/Places.php` |
 
 Verificación de la integración (todo en verde):
 
 | Comprobación | Comando | Resultado |
 |---|---|---|
 | Lint + formato | `cd app && npm run lint` | Sin errores |
-| Pruebas unitarias (frontend) | `cd app && npm run test:unit` | 28 de 28 |
-| Pruebas e2e (navegador) | `cd app && npm run test:e2e` | 8 de 8 |
+| Pruebas unitarias (frontend) | `cd app && npm run test:unit` | 31 de 31 |
+| Pruebas e2e (navegador) | `cd app && npm run test:e2e` | 11 de 11 |
 | Compilación web | `cd app && npm run build` | Sin errores ni advertencias |
-| Compilación Android | `cd app/android && .\gradlew.bat assembleDebug` | APK de 5.3 MB, 9 plugins |
+| Compilación Android | `cd app/android && .\gradlew.bat assembleDebug` | APK 3.0.0 de 9.1 MB, 11 plugins |
 | Pruebas unitarias (backend) | `cd backend && php tests/unit.php` | 14 de 14 |
-| Pruebas de integración (backend) | `cd backend && php tests/api.php` (con la API, MySQL y Gotify encendidos) | 28 de 28 |
+| Pruebas de integración (backend) | `cd backend && php tests/api.php` (con la API, MySQL y Gotify encendidos) | 42 de 42 |
 
-## 2. Pruebas realizadas (78 automáticas)
+## 2. Pruebas realizadas (98 automáticas)
 
-### Frontend: unitarias (Vitest, 28)
+### Frontend: unitarias (Vitest, 31)
 - `compass.spec.ts` (7): rumbo a los cuatro puntos cardinales, caso real CDMX a Durango, diferencia de ángulos por el camino corto (350° a 10° = +20°), conversión alpha a rumbo, puntos cardinales, filtro que no gira de 359° a 0°.
 - `rules.spec.ts` (9): seis escenarios de reglas, batería exactamente al 20 %, batería desconocida, detección de zona por radio.
-- `api.service.spec.ts` (10): sesión y token, el login no envía token, 401 cierra sesión, 401 en login no la cierra, error sin red, respuesta 204, cola limitada a 50, envío de la cola en orden, cola parcial si falla a la mitad, cola borrada al cerrar sesión.
+- `api.service.spec.ts` (13): sesión y token, el login no envía token, 401 cierra sesión, 401 en login no la cierra, error sin red, respuesta 204, cola limitada a 50, envío de la cola en orden, cola parcial si falla a la mitad, cola borrada al cerrar sesión, editar lugar (PUT), subir foto, URL de la foto.
 - `app.component.spec.ts`, `home.page.spec.ts` (2): los componentes se crean.
 
-### Frontend: de extremo a extremo (Playwright, 8)
+### Frontend: de extremo a extremo (Playwright, 11)
 Navegador real con viewport de Pixel 7, ubicación simulada y API simulada con `page.route`:
 redirección sin sesión (2), validación de contraseña sin llamar al servidor (2), error de login,
-flujo completo con check-in en zona (R2), sin conexión con cola y reconexión (R1), simulación de batería baja (R3).
+flujo completo con check-in en zona (R2), sin conexión con cola y reconexión (R1), simulación de batería baja (R3),
+editar un lugar, rechazo de radio inválido y subida de una foto desde la galería (selector de archivos real).
 
 ### Backend: unitarias (14)
 JWT (firma válida, otra clave, payload alterado, expirado, `alg: none`, basura), lector de `.env`,
 validación de entradas, distancia de Haversine.
 
-### Backend: integración (28)
+### Backend: integración (42)
 Contra la API real con MySQL y Gotify: rutas y validaciones (400, 404, 422), registro duplicado (409),
 login, acceso sin token o con token falso (401), aislamiento entre usuarios (no ver ni borrar lugares
 ajenos), llegada única, histéresis del borde, lectura imprecisa ignorada, mensajes en Gotify solo para
 su dueño, check-in lejos (403), con lectura imprecisa (403), dentro (200), en lugar ajeno (404),
-registro con usuario huérfano en Gotify, borrado.
+registro con usuario huérfano en Gotify, editar lugar (campos, validación, ajeno), foto (subida, descarga como PNG,
+archivo que no es imagen 415, base64 inválido 422, más de 4 MB 413, foto ajena 404, reemplazo y borrado de archivos), borrado.
 
 ### Manuales en dispositivo (Samsung SM-A515F)
 Instalación por USB, permisos de ubicación, mapa, brújula con sensores reales, vibración, pantalla de
@@ -73,6 +76,7 @@ Origen: **IA** = código generado con Claude Code; **Plantilla** = código del s
 | E13 | Si Gotify fallaba a la mitad del registro, quedaba un usuario huérfano y el correo no se podía volver a registrar (502) | IA | Prueba de integración | Compensación: se borra el usuario de Gotify si algo falla, y los huérfanos se limpian al registrar |
 | E14 | Cerrar sesión no borraba la cola sin conexión: las ubicaciones se enviaban con la cuenta del siguiente usuario | IA | Prueba unitaria | `logout()` borra la cola |
 | E15 | La cola sin conexión solo se enviaba al reconectar, no al abrir la app con internet | IA | Revisión de código | El efecto empieza en "sin conexión" para enviar lo pendiente al iniciar |
+| E16 | Los botones de deslizar (Editar, Foto, Borrar) tenían el `aria-label` en el contenedor: el botón real no tenía nombre para lectores de pantalla | IA | Prueba e2e (no encontraba el botón por su rol) | Texto visible junto a cada ícono |
 
 ### Errores en el código de pruebas generado por IA
 Las pruebas también se revisan: un falso positivo o un falso negativo engaña igual que un bug.
@@ -84,6 +88,7 @@ Las pruebas también se revisan: un falso positivo o un falso negativo engaña i
 | T3 | Se buscaba `ion-button[aria-label=...]`, pero Ionic mueve el `aria-label` al botón interno | `getByRole('button', { name: ... })` |
 | T4 | Tiempo de espera de 5 s: el servidor de desarrollo tarda más en compilar la página la primera vez | `expect.timeout` de 20 s en `playwright.config.ts` |
 | T5 | `getByText('cada 50 m')` coincidía con dos elementos | Selector más preciso |
+| T6 | PHP guarda en caché el resultado de `is_file()`: la prueba "veía" un archivo que la API ya había borrado | `clearstatcache()` antes de volver a comprobar |
 
 ### Hallazgos de la investigación (no eran bugs del proyecto)
 - `@capacitor/motion` no tiene código nativo: solo escucha `deviceorientation` y `devicemotion`. En Android, `deviceorientation` es relativo, así que no sirve como brújula.
