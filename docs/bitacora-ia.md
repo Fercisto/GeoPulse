@@ -153,11 +153,19 @@ Commit: `840a2a1`.
 - Error de la IA en una prueba: PHP guardaba en caché el resultado de `is_file()` y la prueba "veía"
   un archivo ya borrado (T6). Se corrigió con `clearstatcache()`.
 
+**Error encontrado por el desarrollador en el teléfono:** la foto no se veía, solo su texto
+alternativo (E17). Con `adb logcat` la IA confirmó que el WebView la bloqueaba como "contenido
+mixto": la app corría en `https://localhost` y la foto venía de la API por `http`. La primera
+corrección propuesta (`allowMixedContent`) no funcionó con el WebView actual; se verificó en el
+APK instalado y en el código de Capacitor antes de descartarla. La solución fue servir la app en
+`http://localhost` (`server.androidScheme`). Las pruebas e2e no lo detectaron porque en el
+navegador la app ya corre en `http`: la prueba en el dispositivo real sigue siendo necesaria.
+
 ---
 
 ## Lecciones
 
-1. **La IA acelera, pero no sustituye la verificación.** Los errores más graves (E08, E13, E14) se veían
+1. **La IA acelera, pero no sustituye la verificación.** Los errores más graves (E08, E13, E14, E17) se veían
    correctos en el código y solo aparecieron al probar.
 2. **Las pruebas generadas por IA también se revisan.** Seis veces la prueba estaba mal y no la app.
    Una prueba mal hecha puede ocultar un error o inventar uno.

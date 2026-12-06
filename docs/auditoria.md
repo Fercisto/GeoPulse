@@ -77,6 +77,7 @@ Origen: **IA** = código generado con Claude Code; **Plantilla** = código del s
 | E14 | Cerrar sesión no borraba la cola sin conexión: las ubicaciones se enviaban con la cuenta del siguiente usuario | IA | Prueba unitaria | `logout()` borra la cola |
 | E15 | La cola sin conexión solo se enviaba al reconectar, no al abrir la app con internet | IA | Revisión de código | El efecto empieza en "sin conexión" para enviar lo pendiente al iniciar |
 | E16 | Los botones de deslizar (Editar, Foto, Borrar) tenían el `aria-label` en el contenedor: el botón real no tenía nombre para lectores de pantalla | IA | Prueba e2e (no encontraba el botón por su rol) | Texto visible junto a cada ícono |
+| E17 | En el teléfono las fotos no se veían (solo el texto alternativo): la app corría en `https://localhost` y las fotos venían de la API por `http`; el WebView las bloqueaba como "contenido mixto". No lo detectaron las pruebas e2e porque en el navegador la app corre en `http://localhost` | IA | Prueba manual en el teléfono + registro con `adb logcat` | Primero se probó `android.allowMixedContent`, que el WebView actual ignora para imágenes. Se resolvió con `server.androidScheme: 'http'` (localhost sigue siendo un contexto seguro) |
 
 ### Errores en el código de pruebas generado por IA
 Las pruebas también se revisan: un falso positivo o un falso negativo engaña igual que un bug.
